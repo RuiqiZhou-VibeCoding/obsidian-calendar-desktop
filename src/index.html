@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>日历桌面</title>
+    <link rel="icon" href="icons/appIcon.png" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="widget-shell">
+      <header class="topbar">
+        <div class="drag-zone pywebview-drag-region" aria-label="拖动窗口">
+          <span class="brand-dot"></span>
+          <span class="brand-text">日历桌面</span>
+          <span id="syncState" class="sync-state">正在连接</span>
+        </div>
+        <nav class="view-tabs" aria-label="板块切换">
+          <button class="view-tab is-active" data-view="schedule">日程</button>
+          <button class="view-tab" data-view="asset">物序</button>
+          <button class="view-tab" data-view="meal">席间</button>
+        </nav>
+        <div class="window-actions">
+          <div class="hub-menu-wrap">
+            <button id="hubMenuButton" class="icon-button" title="打开系统页面" aria-label="打开系统页面">⌂</button>
+            <div id="hubMenu" class="hub-menu" hidden>
+              <button data-hub="home">统一首页</button>
+              <button data-hub="inbox">Inbox</button>
+              <button data-hub="weeklyReview">本周复盘</button>
+              <button data-hub="monthlyReview">本月复盘</button>
+              <button data-hub="relationships">关系与承诺</button>
+              <button data-hub="travel">旅行中枢</button>
+              <button id="newContactButton" type="button">新建联系人</button>
+            </div>
+          </div>
+          <button id="inboxButton" class="record-button inbox-button" title="捕获到 Inbox"><span>＋</span> Inbox</button>
+          <button id="quickRecordButton" class="record-button" title="统一记录入口"><span>＋</span> 记录</button>
+          <button id="settingsButton" class="icon-button" title="设置" aria-label="设置">⚙</button>
+          <button id="refreshButton" class="icon-button" title="刷新" aria-label="刷新">↻</button>
+          <button id="lockButton" class="icon-button" title="锁定位置" aria-label="锁定位置"><span class="lock-symbol" aria-hidden="true"></span></button>
+          <button id="pinButton" class="icon-button" title="置顶" aria-label="置顶">⌖</button>
+          <button id="minimizeButton" class="icon-button" title="最小化" aria-label="最小化">−</button>
+          <button id="hideButton" class="icon-button" title="隐藏到托盘" aria-label="隐藏到托盘">×</button>
+        </div>
+      </header>
+
+      <section id="scheduleClock" class="clock-section" aria-label="翻页时钟">
+        <div id="flipClock" class="flip-clock"></div>
+        <div class="clock-meta">
+          <span id="fullDate"></span>
+          <span class="meta-separator"></span>
+          <span id="lunarHint">今天也要过得具体</span>
+        </div>
+      </section>
+
+      <section id="scheduleView" class="dashboard-grid">
+        <aside class="panel today-panel">
+          <div class="panel-header">
+            <div>
+              <span class="eyebrow">TODAY</span>
+              <h1>今日时间轴</h1>
+            </div>
+            <div class="quick-actions">
+              <button id="addTaskButton" class="command-button" title="新增任务"><span class="command-icon">＋</span><span class="button-label">任务</span></button>
+              <button id="addNoteButton" class="command-button" title="记录随笔"><span class="command-icon">✎</span><span class="button-label">记录</span></button>
+            </div>
+          </div>
+          <div id="todaySummary" class="panel-summary"></div>
+          <div id="clockInToday" class="clock-in-today"></div>
+          <div id="timeline" class="timeline"></div>
+          <button id="openTodayButton" class="open-note-button">在 Obsidian 中打开今日日记 <span>↗</span></button>
+        </aside>
+
+        <section class="panel calendar-panel">
+          <div class="calendar-toolbar">
+            <div>
+              <span class="eyebrow">CALENDAR</span>
+              <h2 id="calendarTitle">日历</h2>
+            </div>
+            <div class="calendar-actions">
+              <button id="previousMonth" class="icon-button calendar-nav" title="上个月">‹</button>
+              <button id="todayMonth" class="text-button">今天</button>
+              <button id="nextMonth" class="icon-button calendar-nav" title="下个月">›</button>
+            </div>
+          </div>
+          <div class="weekday-row" aria-hidden="true">
+            <span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span>
+          </div>
+          <div id="calendarGrid" class="calendar-grid"></div>
+        </section>
+
+        <aside class="panel project-panel">
+          <div class="panel-header project-header">
+            <div>
+              <span class="eyebrow">LONG TERM</span>
+              <h2>Project 轨迹</h2>
+            </div>
+            <span id="projectCount" class="count-badge">0</span>
+          </div>
+          <div id="projectList" class="project-list"></div>
+        </aside>
+      </section>
+
+      <section id="assetView" class="ledger-view" hidden>
+        <header class="ledger-hero panel">
+          <div>
+            <span class="eyebrow">OBJECT LEDGER</span>
+            <h1>物序</h1>
+            <p>让每一件物品，都留下价格与时间的秩序。</p>
+          </div>
+          <div id="assetMetrics" class="metric-grid"></div>
+        </header>
+        <div class="ledger-columns">
+          <section class="panel ledger-list-panel">
+            <div class="ledger-toolbar">
+              <div>
+                <span class="eyebrow">ASSETS</span>
+                <h2>物品清单</h2>
+              </div>
+              <div class="ledger-controls">
+                <select id="assetStatusFilter" aria-label="筛选物品状态">
+                  <option value="all">全部状态</option>
+                  <option value="active">在役</option>
+                  <option value="retired">退役</option>
+                  <option value="wishlist">想买</option>
+                </select>
+                <button id="openAssetDashboard" class="text-button">打开面板 ↗</button>
+              </div>
+            </div>
+            <div id="assetList" class="ledger-list"></div>
+          </section>
+          <aside class="panel insight-panel">
+            <div>
+              <span class="eyebrow">ANALYSIS</span>
+              <h2>简单分析</h2>
+            </div>
+            <div id="assetAnalysis" class="analysis-content"></div>
+          </aside>
+        </div>
+      </section>
+
+      <section id="mealView" class="ledger-view" hidden>
+        <header class="ledger-hero panel meal-hero">
+          <div>
+            <span class="eyebrow">TABLE MEMORIES</span>
+            <h1>席间</h1>
+            <p>把想吃与相聚，收进一张有温度的餐桌清单。</p>
+          </div>
+          <div id="mealMetrics" class="metric-grid"></div>
+        </header>
+        <div class="ledger-columns">
+          <section class="panel ledger-list-panel">
+            <div class="ledger-toolbar">
+              <div>
+                <span class="eyebrow">MEALS</span>
+                <h2>美食清单</h2>
+              </div>
+              <div class="ledger-controls">
+                <select id="mealStatusFilter" aria-label="筛选美食状态">
+                  <option value="all">全部状态</option>
+                  <option value="visited">已吃</option>
+                  <option value="wishlist">想吃</option>
+                </select>
+                <button id="openMealDashboard" class="text-button">打开面板 ↗</button>
+              </div>
+            </div>
+            <div id="mealList" class="ledger-list"></div>
+          </section>
+          <aside class="panel insight-panel meal-insight">
+            <div>
+              <span class="eyebrow">ANALYSIS</span>
+              <h2>简单分析</h2>
+            </div>
+            <div id="mealAnalysis" class="analysis-content"></div>
+          </aside>
+        </div>
+      </section>
+    </main>
+
+    <div id="modalBackdrop" class="modal-backdrop" hidden>
+      <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+        <div class="modal-header">
+          <div>
+            <span id="modalEyebrow" class="eyebrow"></span>
+            <h2 id="modalTitle"></h2>
+          </div>
+          <button id="modalClose" class="icon-button" title="关闭">×</button>
+        </div>
+        <form id="entryForm">
+          <input id="entryType" type="hidden" />
+          <label id="entryDateField" class="field">
+            <span>日期</span>
+            <input id="entryDate" type="date" required />
+          </label>
+          <label id="inboxTypeField" class="field" hidden>
+            <span>Inbox 类型</span>
+            <select id="inboxType">
+              <option value="task">任务</option>
+              <option value="note">笔记</option>
+              <option value="idea">想法</option>
+              <option value="link">链接</option>
+              <option value="purchase">购买</option>
+              <option value="meal">餐饮</option>
+              <option value="trip">旅行</option>
+              <option value="contact">联系人</option>
+            </select>
+          </label>
+          <div id="timeFields" class="time-fields">
+            <label class="field"><span>开始</span><input id="startTime" type="time" /></label>
+            <label class="field"><span>结束</span><input id="endTime" type="time" /></label>
+          </div>
+          <label class="field">
+            <span id="entryTextLabel">内容</span>
+            <textarea id="entryText" rows="5" required></textarea>
+          </label>
+          <div class="form-actions">
+            <button id="cancelButton" type="button" class="secondary-button">取消</button>
+            <button id="submitButton" type="submit" class="primary-button">写入日记</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="ledgerModalBackdrop" class="modal-backdrop" hidden>
+      <section class="modal ledger-modal" role="dialog" aria-modal="true" aria-labelledby="ledgerModalTitle">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow">QUICK CAPTURE</span>
+            <h2 id="ledgerModalTitle">统一记录</h2>
+          </div>
+          <button id="ledgerModalClose" class="icon-button" type="button" title="关闭">×</button>
+        </div>
+        <form id="ledgerForm">
+          <label class="field">
+            <span>记录类型</span>
+            <select id="ledgerAction" required>
+              <option value="asset-buy">物序 · 买入</option>
+              <option value="asset-sell">物序 · 卖出并退役</option>
+              <option value="asset-gift">物序 · 赠送并退役</option>
+              <option value="asset-discard">物序 · 报废并退役</option>
+              <option value="asset-lost">物序 · 丢失并退役</option>
+              <option value="asset-wishlist">物序 · 想买</option>
+              <option value="meal-visited">席间 · 已吃</option>
+              <option value="meal-wishlist">席间 · 想吃</option>
+              <option value="clock-in-plan">Clock in Plan · 打卡计划</option>
+            </select>
+          </label>
+          <label id="recordPickerField" class="field" hidden>
+            <span>选择在役物品</span>
+            <select id="ledgerRecordPicker"></select>
+          </label>
+          <label id="ledgerNameField" class="field">
+            <span id="ledgerNameLabel">名称</span>
+            <input id="ledgerName" type="text" maxlength="100" placeholder="例如：一件喜欢的衣服" required />
+          </label>
+          <div class="ledger-form-grid">
+            <label id="ledgerDateField" class="field">
+              <span id="ledgerDateLabel">日期</span>
+              <input id="ledgerDate" type="date" />
+            </label>
+            <label id="ledgerPriceField" class="field">
+              <span id="ledgerPriceLabel">价格</span>
+              <input id="ledgerPrice" type="number" min="0" step="0.01" placeholder="0.00" />
+            </label>
+          </div>
+          <div id="assetExtraFields" class="ledger-form-grid">
+            <label class="field">
+              <span>物品分类</span>
+              <input id="ledgerCategory" type="text" list="assetCategoryOptions" placeholder="摄影、运动、服饰…" />
+            </label>
+            <label class="field">
+              <span>用途</span>
+              <select id="ledgerPurpose">
+                <option value="自用">自用</option>
+                <option value="送礼">送礼</option>
+                <option value="家庭共用">家庭共用</option>
+                <option value="其他">其他</option>
+              </select>
+            </label>
+          </div>
+          <div id="assetLifecycleFields" class="ledger-form-grid">
+            <label class="field">
+              <span>状态</span>
+              <select id="assetCondition">
+                <option value="normal">正常</option>
+                <option value="loaned">借出</option>
+                <option value="repairing">维修中</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>购买渠道（可选）</span>
+              <input id="assetVendor" type="text" maxlength="100" />
+            </label>
+            <label class="field">
+              <span>保修截止（可选）</span>
+              <input id="assetWarrantyEnd" type="date" />
+            </label>
+            <label class="field">
+              <span>下次维护（可选）</span>
+              <input id="assetNextMaintenance" type="date" />
+            </label>
+          </div>
+          <div id="mealExtraFields" class="ledger-form-grid" hidden>
+            <label class="field">
+              <span>菜系 / 品类</span>
+              <input id="ledgerCuisine" type="text" list="mealCategoryOptions" placeholder="火锅、咖啡、甜点…" />
+            </label>
+            <label class="field">
+              <span>聚餐场景</span>
+              <select id="ledgerOccasion">
+                <option value="约会">约会</option>
+                <option value="同学聚餐">同学聚餐</option>
+                <option value="同事聚餐">同事聚餐</option>
+                <option value="家庭聚餐">家庭聚餐</option>
+                <option value="朋友聚餐">朋友聚餐</option>
+                <option value="独自用餐">独自用餐</option>
+                <option value="其他">其他</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>地点 ID（可选）</span>
+              <input id="mealPlaceId" type="text" maxlength="80" placeholder="同一分店使用同一个 ID" />
+            </label>
+            <label class="field">
+              <span>评分（可选）</span>
+              <select id="mealRating">
+                <option value="">未评分</option>
+                <option value="5">5</option>
+                <option value="4">4</option>
+                <option value="3">3</option>
+                <option value="2">2</option>
+                <option value="1">1</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>是否愿意再去</span>
+              <select id="mealWouldReturn">
+                <option value="">未填写</option>
+                <option value="true">愿意</option>
+                <option value="false">不考虑</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>地点（可选）</span>
+              <input id="mealLocation" type="text" maxlength="100" />
+            </label>
+          </div>
+          <div id="clockPlanFields" class="clock-plan-fields" hidden>
+            <div class="clock-plan-guide">
+              <strong>设置打卡区间</strong>
+              <span>填写持续天数或直接选择结束日期，两者会自动同步。</span>
+            </div>
+            <div class="ledger-form-grid">
+              <label class="field">
+                <span>持续天数</span>
+                <input id="clockPlanDuration" type="number" min="1" max="3650" step="1" value="30" />
+              </label>
+              <label class="field">
+                <span>结束日期</span>
+                <input id="clockPlanEndDate" type="date" />
+              </label>
+            </div>
+            <div id="clockPlanHint" class="clock-plan-hint"></div>
+          </div>
+          <label id="peopleField" class="field" hidden>
+            <span>人数</span>
+            <input id="ledgerPeople" type="number" min="1" step="1" value="1" />
+          </label>
+          <div id="perCapitaPreview" class="per-capita-preview" hidden>人均 ¥0.00</div>
+          <div class="form-actions">
+            <button id="ledgerCancelButton" type="button" class="secondary-button">取消</button>
+            <button id="ledgerSubmitButton" type="submit" class="primary-button">保存并联动日记</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="contactModalBackdrop" class="modal-backdrop" hidden>
+      <section class="modal contact-modal" role="dialog" aria-modal="true" aria-labelledby="contactModalTitle">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow">RELATIONSHIPS</span>
+            <h2 id="contactModalTitle">新建联系人</h2>
+          </div>
+          <button id="contactModalClose" class="icon-button" type="button" title="关闭" aria-label="关闭">×</button>
+        </div>
+        <form id="contactForm">
+          <label class="field">
+            <span>姓名</span>
+            <input id="contactName" type="text" autocomplete="off" placeholder="例如：张三" required />
+          </label>
+          <div class="contact-form-grid">
+            <label class="field">
+              <span>生日</span>
+              <input id="contactBirthday" type="text" inputmode="numeric" placeholder="08-17（可选）" pattern="\d{2}-\d{2}" />
+            </label>
+            <label class="field">
+              <span>出生年份</span>
+              <input id="contactBirthYear" type="number" min="1900" max="2100" placeholder="可选" />
+            </label>
+          </div>
+          <label class="field">
+            <span>关系</span>
+            <input id="contactRelation" type="text" autocomplete="off" placeholder="例如：同学、家人、同事" />
+          </label>
+          <label class="field">
+            <span>生日提醒（提前天数）</span>
+            <input id="contactRemindDays" type="text" inputmode="numeric" value="7, 1, 0" placeholder="例如：7, 1, 0" />
+          </label>
+          <p class="contact-note">会套用联系人模板，并在 Obsidian 中打开新笔记。</p>
+          <div class="form-actions">
+            <button id="contactCancelButton" type="button" class="secondary-button">取消</button>
+            <button id="contactSubmitButton" type="submit" class="primary-button">创建联系人</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <div id="settingsModalBackdrop" class="modal-backdrop" hidden>
+      <section class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settingsModalTitle">
+        <div class="modal-header">
+          <div>
+            <span class="eyebrow">PORTABLE SETUP</span>
+            <h2 id="settingsModalTitle">日历桌面设置</h2>
+          </div>
+          <button id="settingsModalClose" class="icon-button" type="button" title="关闭" aria-label="关闭">×</button>
+        </div>
+        <form id="settingsForm">
+          <p class="settings-intro">先选择包含 <code>.obsidian</code> 的仓库根目录。下方均为仓库内相对路径，可按你的目录结构修改。</p>
+          <label class="field">
+            <span>Obsidian 仓库</span>
+            <span class="path-picker">
+              <input id="settingsVaultPath" type="text" readonly placeholder="请选择仓库根目录" />
+              <button id="chooseVaultButton" type="button" class="secondary-button">选择…</button>
+            </span>
+          </label>
+          <div id="settingsStatus" class="settings-status" role="status"></div>
+
+          <div class="settings-grid">
+            <label class="field"><span>日记文件夹</span><input id="settingsDailyFolder" type="text" required /></label>
+            <label class="field"><span>日记模板</span><input id="settingsDiaryTemplate" type="text" required /></label>
+            <label class="field"><span>任务标题</span><input id="settingsTaskSection" type="text" required /></label>
+            <label class="field"><span>随笔标题</span><input id="settingsNoteSection" type="text" required /></label>
+            <label class="field"><span>打卡标题</span><input id="settingsClockInSection" type="text" required /></label>
+            <label class="field"><span>流水标题</span><input id="settingsLedgerSection" type="text" required /></label>
+          </div>
+
+          <details class="settings-advanced">
+            <summary>高级路径（Inbox、联系人、物序、席间与中枢）</summary>
+            <div class="settings-grid">
+              <label class="field"><span>Inbox 文件</span><input id="settingsInboxFile" type="text" required /></label>
+              <label class="field"><span>打卡计划文件</span><input id="settingsClockInPlanFile" type="text" required /></label>
+              <label class="field"><span>联系人文件夹</span><input id="settingsContactFolder" type="text" required /></label>
+              <label class="field"><span>联系人模板</span><input id="settingsContactTemplate" type="text" required /></label>
+              <label class="field"><span>物序模块文件夹</span><input id="settingsAssetModuleFolder" type="text" required /></label>
+              <label class="field"><span>席间模块文件夹</span><input id="settingsMealModuleFolder" type="text" required /></label>
+              <label class="field"><span>统一首页</span><input id="settingsHomeHub" type="text" required /></label>
+              <label class="field"><span>关系与承诺</span><input id="settingsRelationshipsHub" type="text" required /></label>
+              <label class="field"><span>旅行中枢</span><input id="settingsTravelHub" type="text" required /></label>
+              <label class="field"><span>周复盘文件夹</span><input id="settingsWeeklyReviewFolder" type="text" required /></label>
+              <label class="field"><span>月复盘文件夹</span><input id="settingsMonthlyReviewFolder" type="text" required /></label>
+            </div>
+          </details>
+          <div class="form-actions">
+            <button id="settingsCancelButton" type="button" class="secondary-button">取消</button>
+            <button id="settingsSubmitButton" type="submit" class="primary-button">保存并连接</button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <datalist id="assetCategoryOptions">
+      <option value="摄影"></option><option value="数码"></option><option value="日用"></option>
+      <option value="运动"></option><option value="服饰"></option><option value="家居"></option>
+    </datalist>
+    <datalist id="mealCategoryOptions">
+      <option value="中餐"></option><option value="火锅"></option><option value="烧烤"></option>
+      <option value="甜点&面包"></option><option value="咖啡&茶饮"></option><option value="西餐"></option>
+    </datalist>
+
+    <div id="toast" class="toast" role="status"></div>
+    <script src="neutralino.js"></script>
+    <script src="neutralino-bridge.js"></script>
+    <script src="renderer.js"></script>
+  </body>
+</html>

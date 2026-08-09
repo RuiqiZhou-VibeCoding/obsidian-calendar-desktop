@@ -1,0 +1,20 @@
+{
+  "name": "calendar-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "日历桌面：可连接 Obsidian 本地仓库的 Windows 桌面伴侣",
+  "license": "MIT",
+  "scripts": {
+    "check": "node --check src/neutralino-bridge.js && node --check src/renderer.js",
+    "test": "node tests/bridge.test.js && node tests/ui-contract.test.js",
+    "dev": "neu run",
+    "build": "neu build --clean",
+    "release": "neu build --clean && powershell -NoProfile -ExecutionPolicy Bypass -File tools/package-windows-release.ps1"
+  },
+  "devDependencies": {
+    "@neutralinojs/neu": "11.7.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
