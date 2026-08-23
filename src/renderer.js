@@ -1,6 +1,8 @@
 const api = window.obsidianWidget;
 const palette = ["#2dd4bf", "#38bdf8", "#fb7185", "#facc15", "#4ade80", "#c084fc"];
 const weekdayNames = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
+const REFRESH_TIMEOUT_MS = 20_000;
+const WRITE_TIMEOUT_MS = 20_000;
 const state = {
   month: monthKey(new Date()),
   selectedDate: localDateKey(new Date()),
@@ -8,6 +10,8 @@ const state = {
   life: null,
   view: "schedule",
   loading: false,
+  refreshQueued: false,
+  refreshPromise: null,
 };
 
 const elements = Object.fromEntries([
@@ -17,8 +21,8 @@ const elements = Object.fromEntries([
   "entryType", "entryDate", "startTime", "endTime", "timeFields", "entryText", "entryTextLabel",
   "entryDateField", "inboxTypeField", "inboxType",
   "modalTitle", "modalEyebrow", "cancelButton", "submitButton", "toast", "refreshButton", "settingsButton",
-  "lockButton", "pinButton", "minimizeButton", "hideButton", "syncState",
-  "hubMenuButton", "hubMenu", "inboxButton",
+  "lockButton", "pinButton", "minimizeButton", "exitButton", "syncState",
+  "hubMenuButton", "hubMenu", "hideToTrayButton", "inboxButton",
   "newContactButton", "contactModalBackdrop", "contactModalClose", "contactForm",
   "contactName", "contactBirthday", "contactBirthYear", "contactRelation", "contactRemindDays",
   "contactCancelButton", "contactSubmitButton",
@@ -447,15 +451,45 @@ function findTask(taskId) {
   return [...today, ...clockIns, ...projects, ...commitments].find((task) => task.id === taskId);
 }
 
+function withTimeout(promise, timeoutMs, message, code = "OPERATION_TIMEOUT") {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error(message);
+      error.code = code;
+      reject(error);
+    }, timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+function writeWithTimeout(promise) {
+  return withTimeout(
+    promise,
+    WRITE_TIMEOUT_MS,
+    "写入响应超时。请先在 Obsidian 中确认内容是否已写入；若仍无响应，请退出后重新打开日历桌面",
+    "WRITE_TIMEOUT",
+  );
+}
+
 async function refreshData(silent = false) {
-  if (state.loading) return;
+  if (state.loading) {
+    state.refreshQueued = true;
+    return;
+  }
   state.loading = true;
+  state.refreshQueued = false;
   elements.syncState.textContent = "同步中";
+  const request = withTimeout(
+    Promise.all([api.getDashboard(state.month), api.getLifeDashboard()]),
+    REFRESH_TIMEOUT_MS,
+    "读取 Obsidian 超时，请点击刷新重试；若仍无响应，请退出后重新打开日历桌面",
+    "REFRESH_TIMEOUT",
+  );
+  state.refreshPromise = request;
+  let timedOut = false;
   try {
-    [state.data, state.life] = await Promise.all([
-      api.getDashboard(state.month),
-      api.getLifeDashboard(),
-    ]);
+    [state.data, state.life] = await request;
     renderTimeline();
     renderClockIns();
     renderCalendar();
@@ -464,10 +498,15 @@ async function refreshData(silent = false) {
     elements.syncState.textContent = "已连接";
     if (!silent) showToast("已与 Obsidian 同步");
   } catch (error) {
-    elements.syncState.textContent = "连接异常";
+    timedOut = error.code === "REFRESH_TIMEOUT";
+    elements.syncState.textContent = timedOut ? "连接超时 · 可重试" : "连接异常";
     showToast(error.message || "读取 Obsidian 失败", true);
   } finally {
+    const shouldRefreshAgain = state.refreshQueued && !timedOut;
     state.loading = false;
+    state.refreshQueued = false;
+    state.refreshPromise = null;
+    if (shouldRefreshAgain) setTimeout(() => refreshData(true), 200);
   }
 }
 
@@ -780,12 +819,12 @@ elements.ledgerForm.addEventListener("submit", async (event) => {
   elements.ledgerSubmitButton.disabled = true;
   try {
     if (action === "clock-in-plan") {
-      const result = await api.saveClockInPlan({
+      const result = await writeWithTimeout(api.saveClockInPlan({
         name: payload.name,
         startDate: payload.date,
         endDate: elements.clockPlanEndDate.value,
         duration: elements.clockPlanDuration.value,
-      });
+      }));
       closeLedgerModal();
       state.month = payload.date.slice(0, 7);
       state.selectedDate = payload.date;
@@ -794,7 +833,7 @@ elements.ledgerForm.addEventListener("submit", async (event) => {
       showToast(result.duplicate ? "该打卡计划已存在，日记已重新同步" : `打卡计划已创建，已同步 ${result.syncedNotes} 篇现有日记`);
       return;
     }
-    await api.saveLedgerEntry(payload);
+    await writeWithTimeout(api.saveLedgerEntry(payload));
     closeLedgerModal();
     await refreshData(true);
     switchView(action.startsWith("asset-") ? "asset" : "meal");
@@ -829,15 +868,15 @@ elements.entryForm.addEventListener("submit", async (event) => {
   elements.submitButton.disabled = true;
   try {
     if (type === "inbox") {
-      await api.captureInbox({
+      await writeWithTimeout(api.captureInbox({
         text: payload.text,
         type: elements.inboxType.value,
         source: "desktop",
-      });
+      }));
     } else if (type === "task") {
-      await api.addTask(payload);
+      await writeWithTimeout(api.addTask(payload));
     } else {
-      await api.addNote(payload);
+      await writeWithTimeout(api.addNote(payload));
     }
     closeModal();
     if (type !== "inbox") {
@@ -859,13 +898,13 @@ elements.contactForm.addEventListener("submit", async (event) => {
   if (!name) return;
   elements.contactSubmitButton.disabled = true;
   try {
-    const result = await api.createContact({
+    const result = await writeWithTimeout(api.createContact({
       name,
       birthday: elements.contactBirthday.value.trim(),
       birthYear: elements.contactBirthYear.value,
       relation: elements.contactRelation.value.trim(),
       remindDays: elements.contactRemindDays.value,
-    });
+    }));
     closeContactModal();
     await refreshData(true);
     try {
@@ -895,10 +934,12 @@ document.addEventListener("click", async (event) => {
     if (!task) return;
     check.disabled = true;
     try {
-      await api.toggleTask(task);
+      await writeWithTimeout(api.toggleTask(task));
       await refreshData(true);
     } catch (error) {
       showToast(error.message || "更新任务失败", true);
+    } finally {
+      check.disabled = false;
     }
     return;
   }
@@ -930,7 +971,16 @@ elements.todayMonth.addEventListener("click", () => {
 elements.openTodayButton.addEventListener("click", () => api.openNote(state.data.todayPath));
 elements.refreshButton.addEventListener("click", () => refreshData());
 elements.minimizeButton.addEventListener("click", () => api.windowAction("minimize"));
-elements.hideButton.addEventListener("click", () => api.windowAction("hide"));
+elements.hideToTrayButton.addEventListener("click", () => {
+  elements.hubMenu.hidden = true;
+  api.windowAction("hide");
+});
+elements.exitButton.addEventListener("click", () => {
+  // Keep a WebView-level escape hatch if the native request channel is the
+  // component that stopped responding. exitProcessOnClose handles the rest.
+  setTimeout(() => window.close(), 300);
+  api.windowAction("exit").catch(() => window.close());
+});
 function applyPositionLock(locked) {
   elements.lockButton.classList.toggle("is-active", locked);
   elements.lockButton.title = locked ? "解除位置锁定" : "锁定位置";

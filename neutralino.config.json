@@ -1,7 +1,7 @@
 {
   "$schema": "https://raw.githubusercontent.com/neutralinojs/neutralinojs/main/schemas/neutralino.config.schema.json",
   "applicationId": "com.zrq.obsidianwidget",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "applicationName": "日历桌面",
   "author": "ZRQ",
   "description": "可连接 Obsidian 本地仓库的 Windows 日历桌面伴侣",
@@ -21,6 +21,7 @@
     "events.on",
     "filesystem.createDirectory",
     "filesystem.createWatcher",
+    "filesystem.removeWatcher",
     "filesystem.getStats",
     "filesystem.readDirectory",
     "filesystem.readFile",
@@ -62,7 +63,7 @@
       "hidden": false,
       "resizable": true,
       "skipTaskbar": true,
-      "exitProcessOnClose": false,
+      "exitProcessOnClose": true,
       "useLogicalPixels": true,
       "useSavedState": false
     }

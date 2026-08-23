@@ -56,12 +56,17 @@ async function main() {
   let visible = true;
   let showCount = 0;
   let unminimizeCount = 0;
+  let vaultChangedCount = 0;
+  let exitCount = 0;
+  const removedWatcherIds = [];
   const openedUris = [];
   const fakeWindow = {
     __WIDGET_TEST_VAULT__: testVault,
     addEventListener() {},
     removeEventListener() {},
-    dispatchEvent() {},
+    dispatchEvent(event) {
+      if (event?.type === "vault-changed") vaultChangedCount += 1;
+    },
   };
   const Neutralino = {
     init() {},
@@ -81,6 +86,7 @@ async function main() {
         return entries.map((entry) => ({ entry: entry.name, type: entry.isDirectory() ? "DIRECTORY" : "FILE" }));
       },
       async createWatcher() { watcherId += 1; return watcherId; },
+      async removeWatcher(id) { removedWatcherIds.push(id); },
     },
     storage: {
       async getData(key) {
@@ -106,7 +112,7 @@ async function main() {
       async setTray() {},
       async open(uri) { openedUris.push(uri); },
     },
-    app: { async exit() {} },
+    app: { async exit() { exitCount += 1; } },
   };
 
   const context = vm.createContext({
@@ -128,6 +134,16 @@ async function main() {
   assert.strictEqual(setup.valid, true);
   assert.strictEqual(setup.settings.vaultPath, testVault);
   await assert.rejects(api.updateSettings({ dailyFolder: "../escape" }), /仓库内路径无效/u);
+
+  const initialWatcherIds = Array.from({ length: watcherId }, (_, index) => index + 1);
+  const watchFile = listeners.get("watchFile");
+  await watchFile({ detail: { id: watcherId } });
+  await watchFile({ detail: { id: watcherId } });
+  await watchFile({ detail: { id: watcherId } });
+  await new Promise((resolve) => setTimeout(resolve, 475));
+  assert.strictEqual(vaultChangedCount, 1, "同一批文件事件应只触发一次界面刷新");
+  await api.updateSettings({ noteSection: setup.settings.noteSection });
+  assert.deepStrictEqual(removedWatcherIds.sort((a, b) => a - b), initialWatcherIds, "重新配置前应移除旧监听器");
 
   const inboxEntry = {
     text: "梳理长期旅行计划",
@@ -249,7 +265,7 @@ async function main() {
   assert.strictEqual(restored.reason, "minimized");
   assert.strictEqual(minimized, false);
   assert.strictEqual(unminimizeCount, 1);
-  assert.strictEqual(showCount, 1);
+  assert.strictEqual(showCount, 0);
 
   await api.windowAction("minimize");
   const manualMinimize = await api.recoverFromShowDesktop();
@@ -261,14 +277,23 @@ async function main() {
   const resumedManualWindow = await api.recoverFromShowDesktop();
   assert.strictEqual(resumedManualWindow.recovered, false);
   assert.strictEqual(resumedManualWindow.reason, "visible");
-  assert.strictEqual(showCount, 2);
-  assert.strictEqual(unminimizeCount, 2);
+  assert.strictEqual(showCount, 0);
+  assert.strictEqual(unminimizeCount, 1);
+
+  visible = false;
+  const restoredHiddenWindow = await api.recoverFromShowDesktop();
+  assert.strictEqual(restoredHiddenWindow.recovered, true);
+  assert.strictEqual(restoredHiddenWindow.reason, "hidden");
+  assert.strictEqual(showCount, 1);
 
   await api.windowAction("hide");
   const manualHide = await api.recoverFromShowDesktop();
   assert.strictEqual(manualHide.recovered, false);
   assert.strictEqual(manualHide.reason, "hidden");
   visible = true;
+
+  await api.windowAction("exit");
+  assert.strictEqual(exitCount, 1);
 
   await api.addTask({ date: "2099-01-01", startTime: "08:30", endTime: "09:20", text: "桌面部件写入测试" });
   await api.addNote({ date: "2099-01-01", text: "桌面部件记录测试" });

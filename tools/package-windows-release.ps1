@@ -29,6 +29,7 @@ Copy-Item -LiteralPath $resources -Destination $stageRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "LICENSE") -Destination $stageRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "THIRD_PARTY_NOTICES.md") -Destination $stageRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "README.md") -Destination $stageRoot
+Copy-Item -LiteralPath (Join-Path $projectRoot "CHANGELOG.md") -Destination $stageRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "SECURITY.md") -Destination $stageRoot
 Copy-Item -LiteralPath (Join-Path $projectRoot "docs") -Destination $stageRoot -Recurse
 Copy-Item -LiteralPath (Join-Path $projectRoot "examples") -Destination $stageRoot -Recurse

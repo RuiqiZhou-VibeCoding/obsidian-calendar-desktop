@@ -1,6 +1,6 @@
 {
   "name": "calendar-desktop",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "日历桌面：可连接 Obsidian 本地仓库的 Windows 桌面伴侣",
   "license": "MIT",

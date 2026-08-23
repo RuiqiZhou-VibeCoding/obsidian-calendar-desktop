@@ -12,6 +12,7 @@
 - 日历读取、任务勾选、快速随笔、Inbox 捕获和打卡计划均使用稳定标记避免重复写入。
 - 物序支持买入、想买、卖出、赠送、报废和丢失；席间支持到访、想吃、人数、总价、人均、评分和再访意愿。
 - 仓库外部编辑后自动刷新；所有核心信息仍可直接在 Obsidian 中编辑。
+- 合并密集文件事件并回收旧监听器；读取超时后可直接重试，避免长期停在“同步中”。
 - 无账号、无遥测、无云端数据库。
 
 完整能力与缺失目录时的行为见 [功能说明](docs/FUNCTIONS.md)。
@@ -54,6 +55,7 @@ Windows 需要 WebView2 Runtime。较新的 Windows 通常已经包含；若应�
 - 应用只允许配置仓库内相对路径，拒绝绝对路径与 `..` 路径穿越。
 - Native API 使用显式白名单，详见 [SECURITY.md](SECURITY.md)。
 - 文件写入按队列串行执行；生日、打卡和流水使用隐藏 marker 保持幂等。
+- 标题栏 `×` 会彻底退出应用；需要后台驻留时，可从主页菜单选择“隐藏到托盘”。
 - 桌面应用不会替代 Obsidian Sync、Git 或其他备份方案。
 
 ## 从源码运行
@@ -84,6 +86,7 @@ npm run release
 - [迁移指南](docs/MIGRATION.md)
 - [Obsidian 兼容性说明](docs/OBSIDIAN-COMPATIBILITY.md)
 - [发布指南](docs/RELEASE.md)
+- [更新日志](CHANGELOG.md)
 - [上传到 GitHub](docs/PUBLISH-TO-GITHUB.md)
 - [安全说明](SECURITY.md)
 

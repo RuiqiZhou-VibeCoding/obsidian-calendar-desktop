@@ -36,10 +36,13 @@ const TASK_RE = /^(\s*[-*+]\s+\[)([^\]])(\]\s+)(.*)$/u;
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const SETTINGS_KEY = "calendar-desktop-settings";
 const LEGACY_SETTINGS_KEY = "zrq-widget-settings";
+const VAULT_REFRESH_DEBOUNCE_MS = 400;
+const DESKTOP_GUARD_INTERVAL_MS = 5_000;
 
 let writeQueue = Promise.resolve();
 let watcherIds = new Set();
 let watchedPaths = new Set();
+let vaultRefreshTimer = null;
 let dragRegionActive = false;
 let manualWindowState = "";
 let desktopGuardTimer = null;
@@ -1356,7 +1359,7 @@ async function setDragEnabled(enabled) {
     await Neutralino.window.setDraggableRegion(dragZone, {
       exclude: [
         "hubMenuButton", "inboxButton", "quickRecordButton", "settingsButton", "refreshButton",
-        "lockButton", "pinButton", "minimizeButton", "hideButton",
+        "lockButton", "pinButton", "minimizeButton", "exitButton",
       ],
     });
     dragRegionActive = true;
@@ -1385,12 +1388,11 @@ async function recoverFromShowDesktop() {
       Neutralino.window.isVisible(),
     ]);
     if (manualWindowState) return { recovered: false, reason: manualWindowState };
-    // Win+D / “显示桌面”偶尔不会同步更新 isMinimized 或 isVisible。
-    // 因此在正常运行状态下始终执行无焦点恢复；show 不会像 focus 那样抢走当前窗口。
-    await Neutralino.window.unminimize();
-    await Neutralino.window.show();
-    if (minimized) return { recovered: true, reason: "minimized" };
-    if (!visible) return { recovered: true, reason: "hidden" };
+    // Only cross the native bridge when recovery is actually needed. The old
+    // 750 ms unconditional unminimize/show loop could starve file operations.
+    if (minimized) await Neutralino.window.unminimize();
+    if (!visible) await Neutralino.window.show();
+    if (minimized || !visible) return { recovered: true, reason: minimized ? "minimized" : "hidden" };
     return { recovered: false, reason: "visible" };
   } catch {
     // Window state can be unavailable briefly while Windows switches desktops.
@@ -1404,7 +1406,7 @@ function startDesktopGuard() {
   if (desktopGuardTimer || window.__WIDGET_TEST_VAULT__) return;
   desktopGuardTimer = window.setInterval(() => {
     recoverFromShowDesktop();
-  }, 750);
+  }, DESKTOP_GUARD_INTERVAL_MS);
 }
 
 async function windowAction(action) {
@@ -1416,6 +1418,7 @@ async function windowAction(action) {
     manualWindowState = "minimized";
     await Neutralino.window.minimize();
   }
+  if (action === "exit") return Neutralino.app.exit();
   if (action === "refresh") window.dispatchEvent(new Event("vault-changed"));
   if (action === "toggle-pin") {
     settings.alwaysOnTop = !settings.alwaysOnTop;
@@ -1505,8 +1508,10 @@ async function chooseVault() {
 }
 
 async function configureWatchers() {
+  const previousWatcherIds = [...watcherIds];
   watcherIds = new Set();
   watchedPaths = new Set();
+  await Promise.allSettled(previousWatcherIds.map((id) => Neutralino.filesystem.removeWatcher(id)));
   if (!settings.vaultPath) return;
   const inboxParent = normalizeRelativePath(settings.inboxFile).split("/").slice(0, -1).join("/");
   for (const path of [
@@ -1521,6 +1526,14 @@ async function configureWatchers() {
   }
 }
 
+function scheduleVaultRefresh() {
+  clearTimeout(vaultRefreshTimer);
+  vaultRefreshTimer = setTimeout(() => {
+    vaultRefreshTimer = null;
+    window.dispatchEvent(new Event("vault-changed"));
+  }, VAULT_REFRESH_DEBOUNCE_MS);
+}
+
 async function updateSettings(patch) {
   const next = sanitizeSettings({ ...settings, ...patch });
   if ("vaultPath" in patch && next.vaultPath && !(await fileExists(`${next.vaultPath}\\.obsidian`)) && !TEST_VAULT_PATH) {
@@ -1531,7 +1544,7 @@ async function updateSettings(patch) {
   await saveSettings();
   if (Object.keys(patch).some((key) => key !== "alwaysOnTop" && key !== "positionLocked" && key !== "lockedPosition")) {
     await configureWatchers();
-    window.dispatchEvent(new Event("vault-changed"));
+    scheduleVaultRefresh();
   }
   return setupStatus();
 }
@@ -1563,12 +1576,8 @@ async function setupNativeShell() {
     if (id === "today") await openNote(relativeDailyPath(localDateKey()));
     if (id === "exit") await Neutralino.app.exit();
   });
-  await Neutralino.events.on("windowClose", () => {
-    manualWindowState = "hidden";
-    return Neutralino.window.hide();
-  });
   await Neutralino.events.on("watchFile", (event) => {
-    if (watcherIds.has(event.detail.id)) window.dispatchEvent(new Event("vault-changed"));
+    if (watcherIds.has(event.detail.id)) scheduleVaultRefresh();
   });
   await configureWatchers();
   startDesktopGuard();
